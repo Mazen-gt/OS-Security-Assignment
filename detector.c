@@ -28,20 +28,16 @@ double shannon_entropy(const uint8_t *buf, size_t len)
         double p = (double)count[i] / (double)len;
         h -= p * log2(p);
     }
-    if (h < 0.0) h = 0.0;   /* avoid -0.0 */
+    if (h < 0.0) h = 0.0;  
     return h;
 }
 
-/* Computes entropy of the first 1 MiB of path.
- * Returns 0 and stores the entropy in *out on success (an empty file
- * gives 0.0), -1 on error / non-regular file / symlink. */
 static int file_entropy(const char *path, double *out)
 {
     if (path == NULL)
         return -1;
 
-    /* O_NOFOLLOW: fails with ELOOP if path itself is a symlink.
-     * O_NONBLOCK: don't hang on FIFOs (we reject them after fstat). */
+   
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
         return -1;
@@ -116,8 +112,7 @@ size_t scan_dir(const char *dir, double threshold,
             path[dirlen] = '/';
         memcpy(path + dirlen + (size_t)need_slash, e->d_name, namelen + 1);
 
-        /* looks_encrypted() rejects symlinks, dirs and other non-regular
-         * files with -1, so only real encrypted-looking files pass. */
+     
         if (looks_encrypted(path, threshold) == 1)
             flagged[n++] = path;
         else
@@ -128,24 +123,12 @@ size_t scan_dir(const char *dir, double threshold,
     return n;
 }
 
-/* ------------------------------------------------------------------ */
-/* Bonus (not declared in detector.h, so it cannot break the tests):
- *
- * Ransomware shows up as MANY files going from low to high entropy in a
- * short time. This helper is stateful across calls: call it periodically
- * (e.g. every few seconds) on the same directory.
- *   - the first time it sees a file it records whether it is high/low;
- *   - when a file previously recorded as LOW is now HIGH, that counts as
- *     a "jump" with a timestamp;
- *   - returns 1 if at least min_jumps jumps happened within the last
- *     window_secs seconds, else 0.
- * Only one directory is tracked (re-calling with a different dir resets).
- */
+
 #define BONUS_MAX_FILES 4096
 
 struct bonus_entry {
     char   *name;
-    int     high;        /* last known state */
+    int     high;       
 };
 
 static struct bonus_entry bonus_tab[BONUS_MAX_FILES];
@@ -206,7 +189,7 @@ int detect_entropy_burst(const char *dir, double threshold,
             if (strcmp(bonus_tab[i].name, e->d_name) == 0)
                 break;
 
-        if (i == bonus_cnt) {                      /* new file */
+        if (i == bonus_cnt) {                    
             if (bonus_cnt >= BONUS_MAX_FILES)
                 continue;
             bonus_tab[i].name = strdup(e->d_name);
@@ -216,13 +199,12 @@ int detect_entropy_burst(const char *dir, double threshold,
             bonus_cnt++;
         } else {
             if (!bonus_tab[i].high && r == 1 && bonus_njumps < BONUS_MAX_FILES)
-                bonus_jumps[bonus_njumps++] = now;  /* low -> high */
+                bonus_jumps[bonus_njumps++] = now;  
             bonus_tab[i].high = r;
         }
     }
     closedir(d);
 
-    /* drop jumps older than the window, then count */
     size_t keep = 0;
     for (size_t i = 0; i < bonus_njumps; i++)
         if (difftime(now, bonus_jumps[i]) <= (double)window_secs)
